@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Data User{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Data User</h2>
+    <div class="toolbar">
+        <input id="search" placeholder="Cari nama / email / NIM">
+        <select id="prodi"><option value="">Semua prodi</option></select>
+        <select id="role">
+            <option value="">Semua role</option>
+            <option>mahasiswa</option><option>dosen</option><option>admin</option>
+        </select>
+        <button class="small" id="btnSearch">Cari</button>
+    </div>
+    <p class="muted" id="info"></p>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Nama</th><th>Email</th><th>NIM</th><th>Prodi</th><th>Angkatan</th><th>Role</th><th>Device</th><th>Login terakhir</th></tr></thead>
+            <tbody id="rows"></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" id="editCard" hidden>
+    <h2>Ubah User <span class="muted" id="editEmail"></span></h2>
+    <form id="editForm">
+        <div class="row">
+            <div><label>Nama</label><input id="fName"></div>
+            <div><label>NIM</label><input id="fNim"></div>
+            <div><label>Prodi</label><input id="fProdi"></div>
+            <div><label>Angkatan</label><input id="fAngkatan" type="number"></div>
+            <div><label>No. HP</label><input id="fPhone"></div>
+            <div><label>Role</label>
+                <select id="fRole"><option>mahasiswa</option><option>dosen</option><option>admin</option></select></div>
+        </div>
+        <label><input type="checkbox" id="fActive" style="width:auto"> Akun aktif</label>
+        <p class="muted" id="fDevices"></p>
+        <button type="submit">Simpan</button>
+        <button type="button" class="secondary" id="btnCancel">Batal</button>
+        <button type="button" class="danger" id="btnDelete">Hapus User</button>
+    </form>
+    <div id="editMsg" class="alert" hidden></div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+const $ = (id) => document.getElementById(id);
+let currentId = null;
+
+async function loadProdi() {
+    const { data } = await api('GET', '/api/prodi');
+    $('prodi').innerHTML = '<option value="">Semua prodi</option>' +
+        data.map(p => `<option>${esc(p.prodi)}</option>`).join('');
+}
+
+async function loadUsers() {
+    // Membangun query parameter: /api/users?search=..&prodi=..&role=..
+    const params = new URLSearchParams();
+    if ($('search').value) params.set('search', $('search').value);
+    if ($('prodi').value) params.set('prodi', $('prodi').value);
+    if ($('role').value) params.set('role', $('role').value);
+    const url = '/api/users' + (params.toString() ? '?' + params : '');
+
+    const res = await api('GET', url);
+    $('info').textContent = `GET ${url} → ${res.total} user`;
+    $('rows').innerHTML = res.data.map(u => `
+        <tr class="clickable" data-id="${u.id}">
+            <td>${esc(u.name || '-')} ${u.is_active ? '' : '<span class="badge red">nonaktif</span>'}</td>
+            <td>${esc(u.email)}</td>
+            <td>${esc(u.nim || '-')}</td>
+            <td>${esc(u.prodi || '-')}</td>
+            <td>${esc(u.angkatan || '-')}</td>
+            <td><span class="badge blue">${esc(u.role)}</span></td>
+            <td>${u.device_count}</td>
+            <td class="muted">${formatDate(u.last_login_at)}</td>
+        </tr>`).join('') || '<tr><td colspan="8" class="muted">Tidak ada data</td></tr>';
+}
+
+async function openUser(id) {
+    const { data: u } = await api('GET', `/api/users/${id}`);
+    currentId = id;
+    $('editEmail').textContent = u.email;
+    $('fName').value = u.name || '';
+    $('fNim').value = u.nim || '';
+    $('fProdi').value = u.prodi || '';
+    $('fAngkatan').value = u.angkatan || '';
+    $('fPhone').value = u.phone || '';
+    $('fRole').value = u.role;
+    $('fActive').checked = u.is_active;
+    $('fDevices').textContent = `${u.devices.length} device · menerima ${u.notification_stats.received} notifikasi, ` +
+        `${u.notification_stats.read_count} sudah dibaca`;
+    $('editMsg').hidden = true;
+    $('editCard').hidden = false;
+    $('editCard').scrollIntoView({ behavior: 'smooth' });
+}
+
+$('rows').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (tr) openUser(tr.dataset.id).catch(showGlobalError);
+});
+
+$('editForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+        await api('PUT', `/api/users/${currentId}`, {
+            name: $('fName').value, nim: $('fNim').value, prodi: $('fProdi').value,
+            angkatan: $('fAngkatan').value || null, phone: $('fPhone').value,
+            role: $('fRole').value, is_active: $('fActive').checked,
+        });
+        showMessage($('editMsg'), 'Data user tersimpan', 'ok');
+        loadUsers(); loadProdi();
+    } catch (err) {
+        const detail = err.errors ? ' — ' + Object.values(err.errors).join(', ') : '';
+        showMessage($('editMsg'), err.message + detail, 'err');
+    }
+});
+
+$('btnCancel').addEventListener('click', () => { $('editCard').hidden = true; });
+
+$('btnDelete').addEventListener('click', async () => {
+    // Konfirmasi dua langkah tanpa dialog browser: klik pertama mengubah tombol
+    const btn = $('btnDelete');
+    if (btn.dataset.confirm !== '1') {
+        btn.dataset.confirm = '1';
+        btn.textContent = 'Klik lagi untuk menghapus';
+        setTimeout(() => { btn.dataset.confirm = ''; btn.textContent = 'Hapus User'; }, 3000);
+        return;
+    }
+    try {
+        await api('DELETE', `/api/users/${currentId}`);
+        $('editCard').hidden = true;
+        loadUsers();
+    } catch (err) { showMessage($('editMsg'), err.message, 'err'); }
+});
+
+$('btnSearch').addEventListener('click', () => loadUsers().catch(showGlobalError));
+$('search').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadUsers().catch(showGlobalError); });
+['prodi', 'role'].forEach(id => $(id).addEventListener('change', () => loadUsers().catch(showGlobalError)));
+
+Promise.all([loadProdi(), loadUsers()]).catch(showGlobalError);
+</script>
+{% endblock %}

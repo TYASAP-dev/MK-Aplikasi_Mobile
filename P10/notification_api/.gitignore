@@ -1,0 +1,8 @@
+# JANGAN pernah commit rahasia!
+.env
+.env.example
+service-account.json
+**/service-account.json
+
+__pycache__/
+venv/

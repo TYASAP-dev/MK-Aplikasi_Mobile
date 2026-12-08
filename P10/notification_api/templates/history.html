@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Riwayat{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Riwayat Notifikasi</h2>
+    <div class="toolbar">
+        <span class="muted">Klik baris untuk melihat siapa saja yang sudah membaca.</span>
+        <button class="small secondary" id="btnRefresh">↻ Refresh</button>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Waktu</th><th>Judul</th><th>Tujuan</th><th>Push FCM</th><th>Dibaca</th></tr></thead>
+            <tbody id="rows"></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+const rows = document.getElementById('rows');
+
+function targetLabel(n) {
+    if (n.target_type === 'user') return `👤 ${esc(n.target)}`;
+    if (n.target_type === 'topic') return `📢 topic: ${esc(n.target)}`;
+    return '👥 semua user';
+}
+
+async function loadHistory() {
+    const { data } = await api('GET', '/api/notifications');
+    rows.innerHTML = data.map(n => `
+        <tr class="clickable" data-id="${n.id}">
+            <td class="muted">${formatDate(n.created_at)}</td>
+            <td><b>${esc(n.title)}</b><br><span class="muted">${esc(n.body)}</span></td>
+            <td>${targetLabel(n)}</td>
+            <td><span class="badge green">${n.sent_count} ok</span>
+                ${n.failed_count ? `<span class="badge red">${n.failed_count} gagal</span>` : ''}</td>
+            <td>${n.read_count} / ${n.recipient_count}</td>
+        </tr>`).join('') || '<tr><td colspan="5" class="muted">Belum ada notifikasi</td></tr>';
+}
+
+rows.addEventListener('click', async (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (!tr) return;
+    // Klik kedua menutup detail
+    if (tr.nextElementSibling?.classList.contains('detail')) { tr.nextElementSibling.remove(); return; }
+    try {
+        const { data: n } = await api('GET', `/api/notifications/${tr.dataset.id}`);
+        const recipients = n.recipients.map(r => `
+            <li>${esc(r.name || r.email)} ${r.is_read
+                ? `<span class="badge green">dibaca ${formatDate(r.read_at)}</span>`
+                : '<span class="badge">belum dibaca</span>'}</li>`).join('') || '<li class="muted">Tidak ada penerima</li>';
+        tr.insertAdjacentHTML('afterend', `
+            <tr class="detail"><td colspan="5">
+                <b>Penerima</b><ul>${recipients}</ul>
+                <b>Data payload</b><pre>${esc(JSON.stringify(n.data, null, 2))}</pre>
+                <b>Respons FCM</b><pre>${esc(JSON.stringify(n.fcm_response, null, 2))}</pre>
+            </td></tr>`);
+    } catch (err) { showGlobalError(err); }
+});
+
+document.getElementById('btnRefresh').addEventListener('click', () => loadHistory().catch(showGlobalError));
+loadHistory().catch(showGlobalError);
+</script>
+{% endblock %}

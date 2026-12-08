@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Device{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Device Terdaftar</h2>
+    <p class="muted">Setiap HP yang login di aplikasi otomatis mendaftarkan FCM token-nya lewat
+        <code>POST /api/me/devices</code>. Token yang sudah tidak berlaku dihapus otomatis saat pengiriman gagal.</p>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Pemilik</th><th>Platform</th><th>FCM Token</th><th>Terdaftar</th><th>Terakhir aktif</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+async function loadDevices() {
+    const { data } = await api('GET', '/api/devices');
+    document.getElementById('rows').innerHTML = data.map(d => `
+        <tr>
+            <td>${esc(d.user_name || '-')}<br><span class="muted">${esc(d.user_email)}</span></td>
+            <td><span class="badge">${esc(d.platform)}</span> ${esc(d.device_name || '')}</td>
+            <td class="muted"><code>${esc(d.fcm_token_short)}</code></td>
+            <td class="muted">${formatDate(d.created_at)}</td>
+            <td class="muted">${formatDate(d.last_seen_at)}</td>
+            <td><button class="small danger" data-id="${d.id}">Hapus</button></td>
+        </tr>`).join('') || '<tr><td colspan="6" class="muted">Belum ada device. Login dari aplikasi Flutter dulu.</td></tr>';
+}
+
+document.getElementById('rows').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-id]');
+    if (!btn) return;
+    try {
+        await api('DELETE', `/api/devices/${btn.dataset.id}`);
+        loadDevices();
+    } catch (err) { showGlobalError(err); }
+});
+
+loadDevices().catch(showGlobalError);
+</script>
+{% endblock %}

@@ -1,0 +1,13 @@
+# Rahasia — JANGAN masuk ke image
+.env
+service-account.json
+**/service-account.json
+
+# Tidak dibutuhkan di dalam image
+venv/
+__pycache__/
+*.pyc
+Dockerfile
+docker-compose.yml
+.dockerignore
+API_Postman_Collection.json

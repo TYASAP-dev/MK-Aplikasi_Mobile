@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Kirim Notifikasi{% endblock %}
+{% block content %}
+<div class="stats" id="stats">
+    <div class="stat"><b id="sUsers">-</b><span>User terdaftar</span></div>
+    <div class="stat"><b id="sDevices">-</b><span>Device (FCM token)</span></div>
+    <div class="stat"><b id="sNotif">-</b><span>Notifikasi terkirim</span></div>
+    <div class="stat"><b id="sUnread">-</b><span>Belum dibaca</span></div>
+</div>
+
+<div class="card">
+    <h2>Kirim Notifikasi</h2>
+    <form id="sendForm">
+        <label>Kirim ke</label>
+        <select id="targetType">
+            <option value="user">Satu user</option>
+            <option value="all">Semua user (setiap device)</option>
+            <option value="topic">Topic FCM</option>
+        </select>
+
+        <div id="userBox">
+            <label>Pilih user</label>
+            <select id="userId"><option value="">Memuat...</option></select>
+            <small class="muted">User muncul di sini setelah login dari aplikasi Flutter.</small>
+        </div>
+        <div id="topicBox" hidden>
+            <label>Nama topic</label>
+            <input id="topic" value="kelas">
+        </div>
+
+        <div class="row">
+            <div>
+                <label>Judul</label>
+                <input id="title" required value="Halo Mahasiswa">
+            </div>
+            <div>
+                <label>URL Gambar <small class="muted">(opsional)</small></label>
+                <input id="image" placeholder="https://picsum.photos/600/300">
+            </div>
+        </div>
+        <label>Isi Pesan</label>
+        <input id="body" required value="Notifikasi dari Web Admin">
+
+        <label>Data Tambahan <small class="muted">(key=value, satu per baris)</small></label>
+        <textarea id="data">kategori=pengumuman</textarea>
+
+        <button type="submit" id="sendBtn">Kirim Notifikasi</button>
+    </form>
+    <div id="result" class="alert" hidden></div>
+    <div id="debug" hidden>
+        <p><b>Request</b> <span class="muted">POST /api/notifications</span></p>
+        <pre id="reqJson"></pre>
+        <p><b>Response</b></p>
+        <pre id="resJson"></pre>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function loadStats() {
+    const { data } = await api('GET', '/api/stats');
+    $('sUsers').textContent = data.users;
+    $('sDevices').textContent = data.devices;
+    $('sNotif').textContent = data.notifications;
+    $('sUnread').textContent = data.unread;
+}
+
+async function loadUsers() {
+    const { data } = await api('GET', '/api/users');
+    $('userId').innerHTML = data.length
+        ? data.map(u => `<option value="${u.id}">${esc(u.name || '(tanpa nama)')} — ${esc(u.email)}`
+                       + ` · ${u.device_count} device</option>`).join('')
+        : '<option value="">Belum ada user</option>';
+}
+
+function parseData(text) {
+    const data = {};
+    text.split('\n').forEach(line => {
+        const i = line.indexOf('=');
+        if (i > 0 && line.slice(0, i).trim()) data[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+    });
+    return data;
+}
+
+$('targetType').addEventListener('change', (e) => {
+    $('userBox').hidden = e.target.value !== 'user';
+    $('topicBox').hidden = e.target.value !== 'topic';
+});
+
+$('sendForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const payload = {
+        target_type: $('targetType').value,
+        title: $('title').value,
+        body: $('body').value,
+        image: $('image').value || null,
+        data: parseData($('data').value),
+    };
+    if (payload.target_type === 'user') payload.user_id = Number($('userId').value);
+    if (payload.target_type === 'topic') payload.topic = $('topic').value;
+
+    $('sendBtn').disabled = true;
+    $('reqJson').textContent = JSON.stringify(payload, null, 2);
+    $('debug').hidden = false;
+    try {
+        const res = await api('POST', '/api/notifications', payload);
+        $('resJson').textContent = JSON.stringify(res, null, 2);
+        const d = res.data;
+        showMessage($('result'),
+            `${res.message}. Penerima: ${d.recipient_count} user · Push berhasil: ${d.sent_count} · gagal: ${d.failed_count}`,
+            d.failed_count ? 'err' : 'ok');
+        loadStats();
+    } catch (err) {
+        $('resJson').textContent = JSON.stringify({ message: err.message, errors: err.errors }, null, 2);
+        showMessage($('result'), err.message, 'err');
+    } finally {
+        $('sendBtn').disabled = false;
+    }
+});
+
+Promise.all([loadStats(), loadUsers()]).catch(showGlobalError);
+</script>
+{% endblock %}

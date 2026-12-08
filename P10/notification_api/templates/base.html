@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Web Admin{% endblock %} - Notifikasi Kampus</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+    <h1>🔔 Notifikasi Kampus</h1>
+    <nav>
+        <a href="/" class="{{ 'active' if page == 'send' }}">Kirim Notifikasi</a>
+        <a href="/users" class="{{ 'active' if page == 'users' }}">Data User</a>
+        <a href="/devices" class="{{ 'active' if page == 'devices' }}">Device</a>
+        <a href="/history" class="{{ 'active' if page == 'history' }}">Riwayat</a>
+    </nav>
+    <div class="key-box">
+        <input id="apiKey" type="password" placeholder="API Key admin">
+        <button id="saveKey" type="button">Simpan</button>
+    </div>
+</header>
+<main>
+    <div id="globalError" class="alert err" hidden></div>
+    {% block content %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='api.js') }}"></script>
+<script>
+    // Tampilkan error global (misalnya API key salah) di bagian atas halaman
+    function showGlobalError(e) {
+        const el = document.getElementById('globalError');
+        const hint = e.status === 401 ? ' — isi API Key di kanan atas lalu klik Simpan.' : '';
+        showMessage(el, e.message + hint, 'err');
+    }
+</script>
+{% block script %}{% endblock %}
+</body>
+</html>
